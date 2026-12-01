@@ -8,16 +8,28 @@
     const BOOKS_EDR_ITEM_ID = "1417654000018767777";
     const WORKFLOW_QUERY_PARAM = "workflow_data";
     const LEGACY_PROPOSAL_QUERY_PARAM = "proposal_data";
-    const APP_ROOT_URL = "https://creatorapp.zoho.com/michaella2/environment/development/recurring-invoice-report/";
+    // Environment-aware app URL (same approach as created-work-link.js).
+    // Defaults to Production; switches to /environment/development (or stage)
+    // when Creator reports that the widget is running there.
+    const CREATOR_BASE_URL = "https://creatorapp.zoho.com/michaella2";
+    const APP_LINK_NAME = "recurring-invoice-report";
+    let APP_ROOT_URL = CREATOR_BASE_URL + "/" + APP_LINK_NAME + "/";
+    if (window.ZOHO && ZOHO.CREATOR && ZOHO.CREATOR.UTIL && typeof ZOHO.CREATOR.UTIL.getInitParams === "function") {
+        Promise.resolve(ZOHO.CREATOR.UTIL.getInitParams()).then(function (params) {
+            const fragment = params && /^\/environment\/(development|stage|staging)$/.test(params.envUrlFragment || "")
+                ? params.envUrlFragment : "";
+            APP_ROOT_URL = CREATOR_BASE_URL + fragment + "/" + APP_LINK_NAME + "/";
+        }).catch(function () { /* keep the Production URL */ });
+    }
     const CRM_APP_ROOT_URL = "https://creatorapp.zoho.com/michaella2/crm-homepage/";
     const APP_QUOTE_PAGE_LINK = "Quote_Finalisation";
     const CRM_QUOTE_PAGE_LINK = "Quote_Finalisation1";
     const QUOTE_QUERY_PARAM = "quote_data";
     const RETRY_DELAY_MS = 4000;
     const MAX_PENDING_RETRIES = 30;
-    const RISK_TOTAL = 15;
+    const RISK_TOTAL = 16;
     const RISK_CATEGORIES = [
-        { name: "Computer Security", total: 3 },
+        { name: "Computer Security", total: 4 },
         { name: "Email Backup & Security", aliases: ["Email Security & Backup"], total: 3 },
         { name: "Network Security", total: 5 },
         { name: "User Security", total: 4 }
