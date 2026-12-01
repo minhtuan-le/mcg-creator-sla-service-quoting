@@ -524,3 +524,11 @@ input:focus-visible { outline: 3px solid rgba(3, 120, 124, .2); outline-offset: 
     .services-table.hide-frequency .col-frequency,
     .services-table.hide-frequency col.col-billing-frequency { display: none !important; }
 }
+
+/* Print: plain licence numbers instead of the -/+ stepper, and no on-screen-only controls. */
+.print-only { display: none; }
+@media print {
+    .services-table .quantity-stepper { display: none !important; }
+    .services-table .print-only { display: inline !important; }
+    .created-work-shortcut, #serviceLineStatus, .selected-hardware-block .subsection-heading small { display: none !important; }
+}

@@ -636,6 +636,7 @@
             appendCell(row, line.subgroup, "service-type");
             appendCell(row, line.service);
             const itemCell = document.createElement("td");
+            itemCell.className = "print-hide";
             const itemInput = document.createElement("input");
             itemInput.type = "text";
             itemInput.className = "item-id-input";
@@ -655,6 +656,10 @@
                 state.serviceEdits.set(line.key, { included: line.included, itemId: line.itemId, quantity: line.quantity });
                 renderReport();
             }));
+            const printedQuantity = document.createElement("span");
+            printedQuantity.className = "print-only";
+            printedQuantity.textContent = compactNumber(line.quantity);
+            quantityCell.appendChild(printedQuantity);
             row.appendChild(quantityCell);
             appendCell(row, line.frequency || "—", "col-frequency");
             appendCell(row, money(line.monthly), "money-col print-hide col-monthly");
