@@ -348,16 +348,39 @@
         context.globalAlpha = 1;
     }
 
+    // Optional report columns chosen in the widget. Missing settings (older
+    // saved packages) mean "show", so existing behaviour is unchanged.
+    function columnVisibility(model) {
+        const columns = model && model.columns ? model.columns : {};
+        return { licences: columns.licences !== false, frequency: columns.frequency !== false };
+    }
+
+    // Removes hidden columns and gives their width to "What you have" so the
+    // table still spans the full slide width.
+    function fitColumns(columns, visible, totalWidth) {
+        const shown = columns.filter(function (column) {
+            if (column.key === "quantity") return visible.licences;
+            if (column.key === "frequency") return visible.frequency;
+            return true;
+        }).map(function (column) { return Object.assign({}, column); });
+        const used = shown.reduce(function (sum, column) { return sum + column.width; }, 0);
+        const flexible = shown.find(function (column) { return column.key === "services"; });
+        if (flexible && used < totalWidth) flexible.width += totalWidth - used;
+        return shown;
+    }
+
     function renderExistingOverview(model, includePrices) {
         const created = createCanvas();
         const context = created.context;
         drawHeader(context, "Existing Services & Risk Analysis", "Current recurring services and subgroup-level security coverage.", model.customer);
+        const visible = columnVisibility(model);
         const summaryCards = [
-            { label: "Current services", value: model.serviceCount, note: "Recurring services", color: COLORS.blue },
-            { label: "Total licences", value: model.licenceCount, note: "Across current services", color: COLORS.teal },
-            { label: "Overall security risk", value: model.overallRisk, note: model.riskHeadline, color: COLORS.coral }
+            { label: "Current services", value: model.serviceCount, note: "Recurring services", color: COLORS.blue }
         ];
-        if (includePrices) summaryCards.splice(2, 0, { label: "Monthly cost ex. GST", value: model.monthlyCost, note: "Normalised monthly value", color: COLORS.navy });
+        // The licence total is hidden together with the licences column.
+        if (visible.licences) summaryCards.push({ label: "Total licences", value: model.licenceCount, note: "Across current services", color: COLORS.teal });
+        if (includePrices) summaryCards.push({ label: "Monthly cost ex. GST", value: model.monthlyCost, note: "Normalised monthly value", color: COLORS.navy });
+        summaryCards.push({ label: "Overall security risk", value: model.overallRisk, note: model.riskHeadline, color: COLORS.coral });
         drawCards(context, summaryCards, 231);
 
         drawPanel(context, 48, 365, 690, 475, "Security risk overview", "01");
@@ -426,7 +449,7 @@
         context.fillStyle = COLORS.muted;
         font(context, 14, 400);
         context.fillText("Only services retained in the proposed package are shown.", 60, 279);
-        const columns = includePrices ? [
+        const allColumns = includePrices ? [
             // Widths rebalanced so the longest standard labels (e.g.
             // "Miscellaneous services / discounts") fit on one line.
             { key: "category", label: "Category", width: 240, bold: true },
@@ -442,6 +465,7 @@
             { key: "quantity", label: "Licences", width: 140, align: "center" },
             { key: "frequency", label: "Frequency", width: 180 }
         ];
+        const columns = fitColumns(allColumns, columnVisibility(model), 1480);
         // Fit every row between the table top (305) and just above the footer
         // line (862). The previous version sized rows from a fixed 520 px that
         // ignored the 50 px header, so long lists ran into the footer, and it

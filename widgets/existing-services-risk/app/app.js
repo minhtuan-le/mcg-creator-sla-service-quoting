@@ -42,7 +42,11 @@
         serviceEdits: new Map(), serviceOrder: [], hardware: [], incoming: null, searchResults: [],
         draggedServiceKey: "", draggedHardwareIndex: null,
         hardwareSearchTimer: null, hardwareSearchRequest: 0,
-        navigationMode: detectNavigationMode(), ready: false
+        navigationMode: detectNavigationMode(), ready: false,
+        // Optional columns in the existing-services report. Monthly cost is not
+        // stored here: it follows the Export "Prices in images" choice so the
+        // two settings can never disagree.
+        columns: { licences: true, frequency: true }
     };
 
     const elements = {
@@ -92,7 +96,9 @@
         discountTotal: document.getElementById("discountTotal"),
         packageTotal: document.getElementById("packageTotal"),
         packageStatus: document.getElementById("packageStatus"),
-        continueToMissing: document.getElementById("continueToMissing")
+        continueToMissing: document.getElementById("continueToMissing"),
+        servicesTable: document.querySelector(".services-table"),
+        columnToggles: Array.from(document.querySelectorAll("[data-column-toggle]"))
     };
 
     function parseJson(value) {
@@ -643,15 +649,15 @@
             });
             itemCell.appendChild(itemInput);
             row.appendChild(itemCell);
-            const quantityCell = document.createElement("td"); quantityCell.className = "number-col";
+            const quantityCell = document.createElement("td"); quantityCell.className = "number-col col-licences";
             quantityCell.appendChild(quantityStepper(line.quantity, "licence quantity for " + line.service, function (next) {
                 line.quantity = next; line.monthly = line.rate * next;
                 state.serviceEdits.set(line.key, { included: line.included, itemId: line.itemId, quantity: line.quantity });
                 renderReport();
             }));
             row.appendChild(quantityCell);
-            appendCell(row, line.frequency || "—");
-            appendCell(row, money(line.monthly), "money-col print-hide");
+            appendCell(row, line.frequency || "—", "col-frequency");
+            appendCell(row, money(line.monthly), "money-col print-hide col-monthly");
             fragment.appendChild(row);
         });
         elements.servicesBody.appendChild(fragment);
@@ -966,7 +972,8 @@
             discount: {
                 mode: elements.discountMode.value === "percent" ? "percent" : "amount",
                 value: Math.max(0, number(elements.discountValue.value, 0))
-            }
+            },
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency }
         };
     }
 
@@ -1204,10 +1211,15 @@
         elements.deliveryRate.value = "29";
         elements.discountMode.value = "amount";
         elements.discountValue.value = "0";
+        state.columns = { licences: true, frequency: true };
+        applyColumnVisibility();
         if (!existingPackage || typeof existingPackage !== "object") {
             renderHardware();
             return;
         }
+        const savedColumns = existingPackage.columns || {};
+        state.columns = { licences: savedColumns.licences !== false, frequency: savedColumns.frequency !== false };
+        applyColumnVisibility();
         state.hardware = Array.isArray(existingPackage.hardware) ? existingPackage.hardware.map(function (line) {
             return { itemId: text(line.itemId), name: text(line.service || line.name), description: text(line.description), sku: text(line.sku), rate: number(line.rate, 0), quantity: number(line.quantity, 1) };
         }) : [];
@@ -1314,6 +1326,7 @@
             licenceCount: compactNumber(totalLicences),
             monthlyCost: money(totalMonthly),
             overallRisk: overallRisk + "%",
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency },
             riskHeadline: totalMissing + " of " + RISK_TOTAL + " controls missing",
             risks: risks.map(function (risk) {
                 return {
@@ -1513,6 +1526,28 @@
         return selected && selected.value === "show";
     }
 
+    function setExportIncludesPrices(show) {
+        const target = document.querySelector('input[name="existingExportPrices"][value="' + (show ? "show" : "hide") + '"]');
+        if (target) target.checked = true;
+    }
+
+    function columnIsVisible(key) {
+        return key === "monthly" ? Boolean(exportIncludesPrices()) : state.columns[key] !== false;
+    }
+
+    // Syncs the header ticks and the table classes with the current settings.
+    // Hidden columns stay editable on screen (faded) and are removed from
+    // print and from the exported images.
+    function applyColumnVisibility() {
+        elements.columnToggles.forEach(function (toggle) {
+            toggle.checked = columnIsVisible(toggle.dataset.columnToggle);
+        });
+        if (!elements.servicesTable) return;
+        ["licences", "frequency", "monthly"].forEach(function (key) {
+            elements.servicesTable.classList.toggle("hide-" + key, !columnIsVisible(key));
+        });
+    }
+
     function buildExportSlides() {
         if (!state.exportModel || !window.MCGSlideExport) return [];
         return window.MCGSlideExport.renderExistingSlides(state.exportModel, { includePrices: exportIncludesPrices() });
@@ -1608,7 +1643,26 @@
     elements.print.addEventListener("click", function () { window.print(); });
 
     document.querySelectorAll('input[name="existingExportPrices"]').forEach(function (input) {
-        input.addEventListener("change", schedulePresentationSave);
+        input.addEventListener("change", function () {
+            applyColumnVisibility();
+            schedulePresentationSave();
+        });
+    });
+
+    elements.columnToggles.forEach(function (toggle) {
+        toggle.addEventListener("change", function () {
+            const key = toggle.dataset.columnToggle;
+            if (key === "monthly") {
+                // Monthly cost is the price option: one setting, two controls.
+                setExportIncludesPrices(toggle.checked);
+                applyColumnVisibility();
+                schedulePresentationSave();
+                return;
+            }
+            state.columns[key] = toggle.checked;
+            applyColumnVisibility();
+            renderReport();
+        });
     });
 
     const exportMenus = Array.from(document.querySelectorAll("details.export-menu"));
@@ -1656,6 +1710,7 @@
             }
         }
     });
+    applyColumnVisibility();
     renderHardware();
     loadAnalyticsData();
 

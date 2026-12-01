@@ -149,9 +149,24 @@
                                         <th>Services</th>
                                         <th>What you have</th>
                                         <th>Books Item ID</th>
-                                        <th class="number-col">No. of licences</th>
-                                        <th>Billing frequency</th>
-                                        <th class="money-col print-hide">Monthly cost <span>(ex. GST)</span></th>
+                                        <th class="number-col col-licences">
+                                            <label class="column-toggle" title="Show No. of licences in the report and exported images">
+                                                <input type="checkbox" data-column-toggle="licences" checked aria-label="Show No. of licences in the report">
+                                                <span class="column-toggle-text">No. of licences</span>
+                                            </label>
+                                        </th>
+                                        <th class="col-frequency">
+                                            <label class="column-toggle" title="Show Billing frequency in the report and exported images">
+                                                <input type="checkbox" data-column-toggle="frequency" checked aria-label="Show Billing frequency in the report">
+                                                <span class="column-toggle-text">Billing frequency</span>
+                                            </label>
+                                        </th>
+                                        <th class="money-col print-hide col-monthly">
+                                            <label class="column-toggle" title="Same setting as Export › Prices in images">
+                                                <input type="checkbox" data-column-toggle="monthly" aria-label="Show monthly cost (prices) in exported images">
+                                                <span class="column-toggle-text">Monthly cost <span>(ex. GST)</span></span>
+                                            </label>
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody id="servicesBody"></tbody>
