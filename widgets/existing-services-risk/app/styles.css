@@ -500,3 +500,35 @@ input:focus-visible { outline: 3px solid rgba(3, 120, 124, .2); outline-offset: 
     .sticky-customer-context { position: static; box-shadow: none; }
     .loading-skeleton { display: none !important; }
 }
+
+/* Column toggles: choose which optional columns appear in the report.
+   Unticked columns stay editable on screen (faded) and are removed from
+   print and the exported images. Monthly cost mirrors Export > Prices. */
+.services-table th .column-toggle { display: inline-flex; align-items: flex-start; gap: 6px; cursor: pointer; }
+.services-table th .column-toggle input { flex: 0 0 auto; width: 15px; height: 15px; margin: 0; accent-color: #22af9f; cursor: pointer; }
+.services-table th .column-toggle-text { display: block; color: inherit; font-size: inherit; }
+.services-table th.number-col .column-toggle { justify-content: center; }
+.services-table th.money-col .column-toggle { justify-content: flex-end; text-align: right; }
+.services-table.hide-licences th.col-licences .column-toggle-text,
+.services-table.hide-frequency th.col-frequency .column-toggle-text,
+.services-table.hide-monthly th.col-monthly .column-toggle-text { opacity: .55; text-decoration: line-through; }
+.services-table.hide-licences td.col-licences,
+.services-table.hide-frequency td.col-frequency,
+.services-table.hide-monthly td.col-monthly { opacity: .45; }
+
+@media print {
+    .services-table th .column-toggle input { display: none !important; }
+    .services-table th .column-toggle-text { opacity: 1 !important; text-decoration: none !important; }
+    .services-table.hide-licences .col-licences,
+    .services-table.hide-licences col.col-licence-count,
+    .services-table.hide-frequency .col-frequency,
+    .services-table.hide-frequency col.col-billing-frequency { display: none !important; }
+}
+
+/* Print: plain licence numbers instead of the -/+ stepper, and no on-screen-only controls. */
+.print-only { display: none; }
+@media print {
+    .services-table .quantity-stepper { display: none !important; }
+    .services-table .print-only { display: inline !important; }
+    .created-work-shortcut, #serviceLineStatus, .selected-hardware-block .subsection-heading small { display: none !important; }
+}

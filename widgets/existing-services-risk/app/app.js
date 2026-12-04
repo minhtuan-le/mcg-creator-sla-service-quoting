@@ -8,16 +8,28 @@
     const BOOKS_EDR_ITEM_ID = "1417654000018767777";
     const WORKFLOW_QUERY_PARAM = "workflow_data";
     const LEGACY_PROPOSAL_QUERY_PARAM = "proposal_data";
-    const APP_ROOT_URL = "https://creatorapp.zoho.com/michaella2/environment/development/recurring-invoice-report/";
+    // Environment-aware app URL (same approach as created-work-link.js).
+    // Defaults to Production; switches to /environment/development (or stage)
+    // when Creator reports that the widget is running there.
+    const CREATOR_BASE_URL = "https://creatorapp.zoho.com/michaella2";
+    const APP_LINK_NAME = "recurring-invoice-report";
+    let APP_ROOT_URL = CREATOR_BASE_URL + "/" + APP_LINK_NAME + "/";
+    if (window.ZOHO && ZOHO.CREATOR && ZOHO.CREATOR.UTIL && typeof ZOHO.CREATOR.UTIL.getInitParams === "function") {
+        Promise.resolve(ZOHO.CREATOR.UTIL.getInitParams()).then(function (params) {
+            const fragment = params && /^\/environment\/(development|stage|staging)$/.test(params.envUrlFragment || "")
+                ? params.envUrlFragment : "";
+            APP_ROOT_URL = CREATOR_BASE_URL + fragment + "/" + APP_LINK_NAME + "/";
+        }).catch(function () { /* keep the Production URL */ });
+    }
     const CRM_APP_ROOT_URL = "https://creatorapp.zoho.com/michaella2/crm-homepage/";
     const APP_QUOTE_PAGE_LINK = "Quote_Finalisation";
     const CRM_QUOTE_PAGE_LINK = "Quote_Finalisation1";
     const QUOTE_QUERY_PARAM = "quote_data";
     const RETRY_DELAY_MS = 4000;
     const MAX_PENDING_RETRIES = 30;
-    const RISK_TOTAL = 15;
+    const RISK_TOTAL = 16;
     const RISK_CATEGORIES = [
-        { name: "Computer Security", total: 3 },
+        { name: "Computer Security", total: 4 },
         { name: "Email Backup & Security", aliases: ["Email Security & Backup"], total: 3 },
         { name: "Network Security", total: 5 },
         { name: "User Security", total: 4 }
@@ -30,7 +42,11 @@
         serviceEdits: new Map(), serviceOrder: [], hardware: [], incoming: null, searchResults: [],
         draggedServiceKey: "", draggedHardwareIndex: null,
         hardwareSearchTimer: null, hardwareSearchRequest: 0,
-        navigationMode: detectNavigationMode(), ready: false
+        navigationMode: detectNavigationMode(), ready: false,
+        // Optional columns in the existing-services report. Monthly cost is not
+        // stored here: it follows the Export "Prices in images" choice so the
+        // two settings can never disagree.
+        columns: { licences: true, frequency: true }
     };
 
     const elements = {
@@ -80,7 +96,9 @@
         discountTotal: document.getElementById("discountTotal"),
         packageTotal: document.getElementById("packageTotal"),
         packageStatus: document.getElementById("packageStatus"),
-        continueToMissing: document.getElementById("continueToMissing")
+        continueToMissing: document.getElementById("continueToMissing"),
+        servicesTable: document.querySelector(".services-table"),
+        columnToggles: Array.from(document.querySelectorAll("[data-column-toggle]"))
     };
 
     function parseJson(value) {
@@ -618,6 +636,7 @@
             appendCell(row, line.subgroup, "service-type");
             appendCell(row, line.service);
             const itemCell = document.createElement("td");
+            itemCell.className = "print-hide";
             const itemInput = document.createElement("input");
             itemInput.type = "text";
             itemInput.className = "item-id-input";
@@ -631,15 +650,19 @@
             });
             itemCell.appendChild(itemInput);
             row.appendChild(itemCell);
-            const quantityCell = document.createElement("td"); quantityCell.className = "number-col";
+            const quantityCell = document.createElement("td"); quantityCell.className = "number-col col-licences";
             quantityCell.appendChild(quantityStepper(line.quantity, "licence quantity for " + line.service, function (next) {
                 line.quantity = next; line.monthly = line.rate * next;
                 state.serviceEdits.set(line.key, { included: line.included, itemId: line.itemId, quantity: line.quantity });
                 renderReport();
             }));
+            const printedQuantity = document.createElement("span");
+            printedQuantity.className = "print-only";
+            printedQuantity.textContent = compactNumber(line.quantity);
+            quantityCell.appendChild(printedQuantity);
             row.appendChild(quantityCell);
-            appendCell(row, line.frequency || "—");
-            appendCell(row, money(line.monthly), "money-col print-hide");
+            appendCell(row, line.frequency || "—", "col-frequency");
+            appendCell(row, money(line.monthly), "money-col print-hide col-monthly");
             fragment.appendChild(row);
         });
         elements.servicesBody.appendChild(fragment);
@@ -954,7 +977,8 @@
             discount: {
                 mode: elements.discountMode.value === "percent" ? "percent" : "amount",
                 value: Math.max(0, number(elements.discountValue.value, 0))
-            }
+            },
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency }
         };
     }
 
@@ -1192,10 +1216,15 @@
         elements.deliveryRate.value = "29";
         elements.discountMode.value = "amount";
         elements.discountValue.value = "0";
+        state.columns = { licences: true, frequency: true };
+        applyColumnVisibility();
         if (!existingPackage || typeof existingPackage !== "object") {
             renderHardware();
             return;
         }
+        const savedColumns = existingPackage.columns || {};
+        state.columns = { licences: savedColumns.licences !== false, frequency: savedColumns.frequency !== false };
+        applyColumnVisibility();
         state.hardware = Array.isArray(existingPackage.hardware) ? existingPackage.hardware.map(function (line) {
             return { itemId: text(line.itemId), name: text(line.service || line.name), description: text(line.description), sku: text(line.sku), rate: number(line.rate, 0), quantity: number(line.quantity, 1) };
         }) : [];
@@ -1302,6 +1331,7 @@
             licenceCount: compactNumber(totalLicences),
             monthlyCost: money(totalMonthly),
             overallRisk: overallRisk + "%",
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency },
             riskHeadline: totalMissing + " of " + RISK_TOTAL + " controls missing",
             risks: risks.map(function (risk) {
                 return {
@@ -1501,6 +1531,28 @@
         return selected && selected.value === "show";
     }
 
+    function setExportIncludesPrices(show) {
+        const target = document.querySelector('input[name="existingExportPrices"][value="' + (show ? "show" : "hide") + '"]');
+        if (target) target.checked = true;
+    }
+
+    function columnIsVisible(key) {
+        return key === "monthly" ? Boolean(exportIncludesPrices()) : state.columns[key] !== false;
+    }
+
+    // Syncs the header ticks and the table classes with the current settings.
+    // Hidden columns stay editable on screen (faded) and are removed from
+    // print and from the exported images.
+    function applyColumnVisibility() {
+        elements.columnToggles.forEach(function (toggle) {
+            toggle.checked = columnIsVisible(toggle.dataset.columnToggle);
+        });
+        if (!elements.servicesTable) return;
+        ["licences", "frequency", "monthly"].forEach(function (key) {
+            elements.servicesTable.classList.toggle("hide-" + key, !columnIsVisible(key));
+        });
+    }
+
     function buildExportSlides() {
         if (!state.exportModel || !window.MCGSlideExport) return [];
         return window.MCGSlideExport.renderExistingSlides(state.exportModel, { includePrices: exportIncludesPrices() });
@@ -1596,7 +1648,26 @@
     elements.print.addEventListener("click", function () { window.print(); });
 
     document.querySelectorAll('input[name="existingExportPrices"]').forEach(function (input) {
-        input.addEventListener("change", schedulePresentationSave);
+        input.addEventListener("change", function () {
+            applyColumnVisibility();
+            schedulePresentationSave();
+        });
+    });
+
+    elements.columnToggles.forEach(function (toggle) {
+        toggle.addEventListener("change", function () {
+            const key = toggle.dataset.columnToggle;
+            if (key === "monthly") {
+                // Monthly cost is the price option: one setting, two controls.
+                setExportIncludesPrices(toggle.checked);
+                applyColumnVisibility();
+                schedulePresentationSave();
+                return;
+            }
+            state.columns[key] = toggle.checked;
+            applyColumnVisibility();
+            renderReport();
+        });
     });
 
     const exportMenus = Array.from(document.querySelectorAll("details.export-menu"));
@@ -1644,6 +1715,7 @@
             }
         }
     });
+    applyColumnVisibility();
     renderHardware();
     loadAnalyticsData();
 

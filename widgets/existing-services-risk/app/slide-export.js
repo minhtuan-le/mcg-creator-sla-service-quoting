@@ -109,6 +109,11 @@
         return lines.length;
     }
 
+    // Customer-facing name: drop the internal SLA suffix such as " - 05" or "-01".
+    function presentationCustomerName(value) {
+        return String(value == null ? "" : value).replace(/\s*-\s*\d+\s*$/, "").trim();
+    }
+
     function drawHeader(context, title, subtitle, customer) {
         const gradient = context.createLinearGradient(0, 0, WIDTH, 0);
         gradient.addColorStop(0, "#0e354a");
@@ -139,7 +144,7 @@
         context.fillText("PREPARED FOR", 73, 174);
         context.fillStyle = COLORS.navy;
         font(context, 21, 800);
-        context.fillText(fitLine(context, customer, 950), 73, 199);
+        context.fillText(fitLine(context, presentationCustomerName(customer), 950), 73, 199);
         context.textAlign = "left";
     }
 
@@ -153,7 +158,7 @@
         font(context, 12, 600);
         context.fillText("MCG Computer Australia", 50, 884);
         context.textAlign = "right";
-        context.fillText(fitLine(context, customer, 650), 1550, 884);
+        context.fillText(fitLine(context, presentationCustomerName(customer), 650), 1550, 884);
         context.textAlign = "left";
     }
 
@@ -199,17 +204,24 @@
         context.stroke();
     }
 
-    function drawTable(context, columns, rows, x, y, rowHeight) {
+    // options (all optional; callers that pass none get the original layout):
+    //   headerHeight, headerFontSize, rowFontSize, lineHeight, maxLines,
+    //   centerVertically: centre each cell's text in its row.
+    function drawTable(context, columns, rows, x, y, rowHeight, options) {
+        const settings = options || {};
         const width = columns.reduce(function (sum, column) { return sum + column.width; }, 0);
-        const headerHeight = 50;
+        const headerHeight = Number(settings.headerHeight || 50);
+        const headerFontSize = Number(settings.headerFontSize || 13);
+        const rowFontSize = Number(settings.rowFontSize || 14);
+        const lineHeight = Number(settings.lineHeight || 19);
         fillRounded(context, x, y, width, headerHeight, 8, COLORS.navy);
         let cursorX = x;
         columns.forEach(function (column) {
             context.fillStyle = COLORS.white;
-            font(context, 13, 800);
+            font(context, headerFontSize, 800);
             context.textAlign = column.align || "left";
             const labelX = column.align === "right" ? cursorX + column.width - 12 : column.align === "center" ? cursorX + column.width / 2 : cursorX + 12;
-            context.fillText(column.label, labelX, y + 31);
+            context.fillText(column.label, labelX, settings.headerHeight ? y + Math.round((headerHeight + headerFontSize) / 2) - 2 : y + 31);
             context.textAlign = "left";
             cursorX += column.width;
         });
@@ -227,15 +239,31 @@
                 context.rect(cellX + 1, rowY + 1, column.width - 2, rowHeight - 2);
                 context.clip();
                 context.fillStyle = COLORS.ink;
-                font(context, column.fontSize || 14, column.bold ? 700 : 400);
+                let cellFontSize = column.fontSize || rowFontSize;
+                font(context, cellFontSize, column.bold ? 700 : 400);
+                const cellMaxLines = settings.maxLines || column.maxLines || 2;
+                if (settings.shrinkToFit && cellMaxLines === 1) {
+                    // One-line cells: shrink the text (down to 10 px) rather than cut it off.
+                    const cellText = text(row[column.key]);
+                    while (cellFontSize > 10 && context.measureText(cellText).width > column.width - 24) {
+                        cellFontSize -= 0.5;
+                        font(context, cellFontSize, column.bold ? 700 : 400);
+                    }
+                }
+                let textY = rowY + 14;
+                if (settings.centerVertically) {
+                    const lineCount = wrapLines(context, row[column.key], column.width - 24, cellMaxLines).length;
+                    const blockHeight = (lineCount - 1) * lineHeight + cellFontSize;
+                    textY = rowY + Math.max(2, Math.round((rowHeight - blockHeight) / 2));
+                }
                 drawWrapped(
                     context,
                     row[column.key],
                     cellX + 12,
-                    rowY + 14,
+                    textY,
                     column.width - 24,
-                    19,
-                    column.maxLines || 2,
+                    lineHeight,
+                    cellMaxLines,
                     { align: column.align || "left", color: column.color || COLORS.ink }
                 );
                 context.restore();
@@ -320,16 +348,39 @@
         context.globalAlpha = 1;
     }
 
+    // Optional report columns chosen in the widget. Missing settings (older
+    // saved packages) mean "show", so existing behaviour is unchanged.
+    function columnVisibility(model) {
+        const columns = model && model.columns ? model.columns : {};
+        return { licences: columns.licences !== false, frequency: columns.frequency !== false };
+    }
+
+    // Removes hidden columns and gives their width to "What you have" so the
+    // table still spans the full slide width.
+    function fitColumns(columns, visible, totalWidth) {
+        const shown = columns.filter(function (column) {
+            if (column.key === "quantity") return visible.licences;
+            if (column.key === "frequency") return visible.frequency;
+            return true;
+        }).map(function (column) { return Object.assign({}, column); });
+        const used = shown.reduce(function (sum, column) { return sum + column.width; }, 0);
+        const flexible = shown.find(function (column) { return column.key === "services"; });
+        if (flexible && used < totalWidth) flexible.width += totalWidth - used;
+        return shown;
+    }
+
     function renderExistingOverview(model, includePrices) {
         const created = createCanvas();
         const context = created.context;
         drawHeader(context, "Existing Services & Risk Analysis", "Current recurring services and subgroup-level security coverage.", model.customer);
+        const visible = columnVisibility(model);
         const summaryCards = [
-            { label: "Current services", value: model.serviceCount, note: "Recurring services", color: COLORS.blue },
-            { label: "Total licences", value: model.licenceCount, note: "Across current services", color: COLORS.teal },
-            { label: "Overall security risk", value: model.overallRisk, note: model.riskHeadline, color: COLORS.coral }
+            { label: "Current services", value: model.serviceCount, note: "Recurring services", color: COLORS.blue }
         ];
-        if (includePrices) summaryCards.splice(2, 0, { label: "Monthly cost ex. GST", value: model.monthlyCost, note: "Normalised monthly value", color: COLORS.navy });
+        // The licence total is hidden together with the licences column.
+        if (visible.licences) summaryCards.push({ label: "Total licences", value: model.licenceCount, note: "Across current services", color: COLORS.teal });
+        if (includePrices) summaryCards.push({ label: "Monthly cost ex. GST", value: model.monthlyCost, note: "Normalised monthly value", color: COLORS.navy });
+        summaryCards.push({ label: "Overall security risk", value: model.overallRisk, note: model.riskHeadline, color: COLORS.coral });
         drawCards(context, summaryCards, 231);
 
         drawPanel(context, 48, 365, 690, 475, "Security risk overview", "01");
@@ -398,13 +449,15 @@
         context.fillStyle = COLORS.muted;
         font(context, 14, 400);
         context.fillText("Only services retained in the proposed package are shown.", 60, 279);
-        const columns = includePrices ? [
-            { key: "category", label: "Category", width: 245, bold: true },
-            { key: "subgroup", label: "Service type", width: 225, bold: true },
-            { key: "services", label: "What you have", width: 455 },
-            { key: "quantity", label: "Licences", width: 130, align: "center" },
-            { key: "frequency", label: "Frequency", width: 175 },
-            { key: "monthly", label: "Monthly ex. GST", width: 250, align: "right", bold: true }
+        const allColumns = includePrices ? [
+            // Widths rebalanced so the longest standard labels (e.g.
+            // "Miscellaneous services / discounts") fit on one line.
+            { key: "category", label: "Category", width: 240, bold: true },
+            { key: "subgroup", label: "Service type", width: 270, bold: true },
+            { key: "services", label: "What you have", width: 520 },
+            { key: "quantity", label: "Licences", width: 120, align: "center" },
+            { key: "frequency", label: "Frequency", width: 140 },
+            { key: "monthly", label: "Monthly ex. GST", width: 190, align: "right", bold: true }
         ] : [
             { key: "category", label: "Category", width: 280, bold: true },
             { key: "subgroup", label: "Service type", width: 260, bold: true },
@@ -412,9 +465,40 @@
             { key: "quantity", label: "Licences", width: 140, align: "center" },
             { key: "frequency", label: "Frequency", width: 180 }
         ];
-        const availableHeight = 520;
-        const rowHeight = Math.max(26, Math.min(58, Math.floor(availableHeight / Math.max(1, rows.length))));
-        drawTable(context, columns, rows, 60, 305, rowHeight);
+        const columns = fitColumns(allColumns, columnVisibility(model), 1480);
+        // Fit every row between the table top (305) and just above the footer
+        // line (862). The previous version sized rows from a fixed 520 px that
+        // ignored the 50 px header, so long lists ran into the footer, and it
+        // placed text a fixed 14 px down each row, so short rows looked off-centre.
+        const tableTop = 305;
+        const tableBottom = 848;
+        const noteHeight = 22;
+        let layout = { headerHeight: 50, headerFontSize: 13, rowFontSize: 14, lineHeight: 19, maxLines: 2, centerVertically: true };
+        let rowHeight = Math.min(58, Math.floor((tableBottom - tableTop - layout.headerHeight) / Math.max(1, rows.length)));
+        if (rowHeight < 40) {
+            // Compact layout: smaller header and text, one line per cell.
+            layout = { headerHeight: 36, headerFontSize: 12, rowFontSize: 13, lineHeight: 16, maxLines: 1, centerVertically: true, shrinkToFit: true };
+            rowHeight = Math.floor((tableBottom - tableTop - layout.headerHeight) / Math.max(1, rows.length));
+        }
+        const minimumRowHeight = 20;
+        let shownRows = rows;
+        if (rowHeight < minimumRowHeight) {
+            // Too many rows even for the compact layout: show what fits and note the rest.
+            const fitCount = Math.max(1, Math.floor((tableBottom - tableTop - layout.headerHeight - noteHeight) / minimumRowHeight));
+            shownRows = rows.slice(0, fitCount);
+            rowHeight = minimumRowHeight;
+            layout.rowFontSize = 12;
+        }
+        const tableEnd = drawTable(context, columns, shownRows, 60, tableTop, rowHeight, layout);
+        if (shownRows.length < rows.length) {
+            const hidden = rows.length - shownRows.length;
+            context.save();
+            context.fillStyle = COLORS.muted;
+            font(context, 13, 700);
+            context.textBaseline = "alphabetic";
+            context.fillText("+ " + hidden + " more " + (hidden === 1 ? "service" : "services") + " not shown", 72, tableEnd + 17);
+            context.restore();
+        }
         drawFooter(context, model.customer);
         return created.canvas;
     }
