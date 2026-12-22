@@ -352,20 +352,21 @@
     // saved packages) mean "show", so existing behaviour is unchanged.
     function columnVisibility(model) {
         const columns = model && model.columns ? model.columns : {};
-        return { licences: columns.licences !== false, frequency: columns.frequency !== false };
+        return { licences: columns.licences !== false, frequency: columns.frequency !== false, contract: columns.contract === true };
     }
 
-    // Removes hidden columns and gives their width to "What you have" so the
+    // Removes hidden columns; "What you have" absorbs the difference so the
     // table still spans the full slide width.
     function fitColumns(columns, visible, totalWidth) {
         const shown = columns.filter(function (column) {
             if (column.key === "quantity") return visible.licences;
             if (column.key === "frequency") return visible.frequency;
+            if (column.key === "contract") return visible.contract;
             return true;
         }).map(function (column) { return Object.assign({}, column); });
         const used = shown.reduce(function (sum, column) { return sum + column.width; }, 0);
         const flexible = shown.find(function (column) { return column.key === "services"; });
-        if (flexible && used < totalWidth) flexible.width += totalWidth - used;
+        if (flexible) flexible.width += totalWidth - used;
         return shown;
     }
 
@@ -457,13 +458,15 @@
             { key: "services", label: "What you have", width: 520 },
             { key: "quantity", label: "Licences", width: 120, align: "center" },
             { key: "frequency", label: "Frequency", width: 140 },
-            { key: "monthly", label: "Monthly ex. GST", width: 190, align: "right", bold: true }
+            { key: "monthly", label: "Monthly ex. GST", width: 190, align: "right", bold: true },
+            { key: "contract", label: "Contracts", width: 190 }
         ] : [
             { key: "category", label: "Category", width: 280, bold: true },
             { key: "subgroup", label: "Service type", width: 260, bold: true },
             { key: "services", label: "What you have", width: 620 },
             { key: "quantity", label: "Licences", width: 140, align: "center" },
-            { key: "frequency", label: "Frequency", width: 180 }
+            { key: "frequency", label: "Frequency", width: 180 },
+            { key: "contract", label: "Contracts", width: 190 }
         ];
         const columns = fitColumns(allColumns, columnVisibility(model), 1480);
         // Fit every row between the table top (305) and just above the footer
@@ -506,7 +509,7 @@
     function renderExistingSlides(model, options) {
         const includePrices = Boolean(options && options.includePrices);
         const groups = Array.isArray(model.groups) ? model.groups : [];
-        const rows = groups.length ? groups : [{ category: "—", subgroup: "—", services: "No checked services", quantity: "—", frequency: "—", monthly: "—" }];
+        const rows = groups.length ? groups : [{ category: "—", subgroup: "—", services: "No checked services", quantity: "—", frequency: "—", monthly: "—", contract: "—" }];
         return [renderExistingTable(model, rows, includePrices), renderExistingOverview(model, includePrices)];
     }
 
