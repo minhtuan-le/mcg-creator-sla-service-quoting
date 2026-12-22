@@ -46,7 +46,7 @@
         // Optional columns in the existing-services report. Monthly cost is not
         // stored here: it follows the Export "Prices in images" choice so the
         // two settings can never disagree.
-        columns: { licences: true, frequency: true }
+        columns: { licences: true, frequency: true, contract: false }
     };
 
     const elements = {
@@ -347,6 +347,10 @@
     function subgroupName(row) {
         return text(pick(row, ["Sub Group", "Subgroup", "Service Type", "Services"]));
     }
+    
+    function contract(row) {
+        return text(pick(row, ["Contracts", "Contract", "contracts"]));
+    }
 
     function quantity(row) {
         return number(pick(row, ["Quantity", "Qty", "No of Licenses", "No. of Licences", "Licences", "Licenses", "License"]), 0);
@@ -427,6 +431,7 @@
                 ? BOOKS_EDR_ITEM_ID
                 : itemId(invoice) || itemId(catalogue);
             const lineQuantity = quantity(invoice);
+            const lineContract = contract(invoice);
             const lineMonthly = monthlyCharge(invoice);
             const key = (booksItemId ? "item:" + booksItemId : "name:" + normalize(service)) + ":" + index;
             const saved = state.serviceEdits.get(key) || {};
@@ -448,7 +453,8 @@
                 monthly: (lineQuantity > 0 ? lineMonthly / lineQuantity : lineMonthly) * (numericOrNull(saved.quantity) !== null ? Math.max(0, numericOrNull(saved.quantity)) : lineQuantity),
                 rate: lineQuantity > 0 ? lineMonthly / lineQuantity : lineMonthly,
                 slaOrder: number(pick(invoice, ["SLA Order"]) || pick(catalogue, ["SLA Order"]), 999999),
-                itemOrder: number(pick(invoice, ["Item Display Order"]) || pick(catalogue, ["Item Display Order"]), 999999)
+                itemOrder: number(pick(invoice, ["Item Display Order"]) || pick(catalogue, ["Item Display Order"]), 999999),
+                contract: lineContract
             };
         });
     }
@@ -475,6 +481,7 @@
                     subgroup: row.subgroup,
                     services: new Set(),
                     frequencies: new Set(),
+                    contracts: new Set(),
                     quantity: 0,
                     monthly: 0,
                     slaOrder: row.slaOrder,
@@ -484,6 +491,7 @@
             const group = groups.get(key);
             group.services.add(row.service);
             if (row.frequency && row.frequency !== "—") group.frequencies.add(row.frequency);
+            if (row.contract) group.contracts.add(row.contract);
             group.quantity += row.quantity;
             group.monthly += row.monthly;
             group.slaOrder = Math.min(group.slaOrder, row.slaOrder);
@@ -569,7 +577,7 @@
         if (!lines.length) {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
-            cell.colSpan = 7;
+            cell.colSpan = 8;
             cell.className = "table-empty";
             cell.textContent = "No current recurring services were found for this customer.";
             row.appendChild(cell);
@@ -584,7 +592,7 @@
                 const categoryRow = document.createElement("tr");
                 categoryRow.className = "category-row";
                 const categoryCell = document.createElement("td");
-                categoryCell.colSpan = 7;
+                categoryCell.colSpan = 8;
                 categoryCell.textContent = line.category;
                 categoryRow.appendChild(categoryCell);
                 fragment.appendChild(categoryRow);
@@ -663,6 +671,7 @@
             row.appendChild(quantityCell);
             appendCell(row, line.frequency || "—", "col-frequency");
             appendCell(row, money(line.monthly), "money-col print-hide col-monthly");
+            appendCell(row, line.contract || "—", "col-contract");
             fragment.appendChild(row);
         });
         elements.servicesBody.appendChild(fragment);
@@ -978,7 +987,7 @@
                 mode: elements.discountMode.value === "percent" ? "percent" : "amount",
                 value: Math.max(0, number(elements.discountValue.value, 0))
             },
-            columns: { licences: state.columns.licences, frequency: state.columns.frequency }
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency, contract: state.columns.contract }
         };
     }
 
@@ -1216,14 +1225,14 @@
         elements.deliveryRate.value = "29";
         elements.discountMode.value = "amount";
         elements.discountValue.value = "0";
-        state.columns = { licences: true, frequency: true };
+        state.columns = { licences: true, frequency: true, contract: false };
         applyColumnVisibility();
         if (!existingPackage || typeof existingPackage !== "object") {
             renderHardware();
             return;
         }
         const savedColumns = existingPackage.columns || {};
-        state.columns = { licences: savedColumns.licences !== false, frequency: savedColumns.frequency !== false };
+        state.columns = { licences: savedColumns.licences !== false, frequency: savedColumns.frequency !== false, contract: savedColumns.contract === true };
         applyColumnVisibility();
         state.hardware = Array.isArray(existingPackage.hardware) ? existingPackage.hardware.map(function (line) {
             return { itemId: text(line.itemId), name: text(line.service || line.name), description: text(line.description), sku: text(line.sku), rate: number(line.rate, 0), quantity: number(line.quantity, 1) };
@@ -1331,7 +1340,7 @@
             licenceCount: compactNumber(totalLicences),
             monthlyCost: money(totalMonthly),
             overallRisk: overallRisk + "%",
-            columns: { licences: state.columns.licences, frequency: state.columns.frequency },
+            columns: { licences: state.columns.licences, frequency: state.columns.frequency, contract: state.columns.contract },
             riskHeadline: totalMissing + " of " + RISK_TOTAL + " controls missing",
             risks: risks.map(function (risk) {
                 return {
@@ -1349,7 +1358,8 @@
                     services: Array.from(group.services).sort(collator.compare).join(", "),
                     quantity: compactNumber(group.quantity),
                     frequency: Array.from(group.frequencies).sort(collator.compare).join(" / ") || "—",
-                    monthly: money(group.monthly)
+                    monthly: money(group.monthly),
+                    contract: Array.from(group.contracts).join(", ") || "—"
                 };
             })
         };
@@ -1548,7 +1558,7 @@
             toggle.checked = columnIsVisible(toggle.dataset.columnToggle);
         });
         if (!elements.servicesTable) return;
-        ["licences", "frequency", "monthly"].forEach(function (key) {
+        ["licences", "frequency", "monthly", "contract"].forEach(function (key) {
             elements.servicesTable.classList.toggle("hide-" + key, !columnIsVisible(key));
         });
     }

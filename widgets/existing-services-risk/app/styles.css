@@ -511,9 +511,11 @@ input:focus-visible { outline: 3px solid rgba(3, 120, 124, .2); outline-offset: 
 .services-table th.money-col .column-toggle { justify-content: flex-end; text-align: right; }
 .services-table.hide-licences th.col-licences .column-toggle-text,
 .services-table.hide-frequency th.col-frequency .column-toggle-text,
+.services-table.hide-contract th.col-contract .column-toggle-text,
 .services-table.hide-monthly th.col-monthly .column-toggle-text { opacity: .55; text-decoration: line-through; }
 .services-table.hide-licences td.col-licences,
 .services-table.hide-frequency td.col-frequency,
+.services-table.hide-contract td.col-contract,
 .services-table.hide-monthly td.col-monthly { opacity: .45; }
 
 @media print {
@@ -522,6 +524,8 @@ input:focus-visible { outline: 3px solid rgba(3, 120, 124, .2); outline-offset: 
     .services-table.hide-licences .col-licences,
     .services-table.hide-licences col.col-licence-count,
     .services-table.hide-frequency .col-frequency,
+    .services-table.hide-contract .col-contract,
+    .services-table.hide-contract col.col-contract-details,
     .services-table.hide-frequency col.col-billing-frequency { display: none !important; }
 }
 
